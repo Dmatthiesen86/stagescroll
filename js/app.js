@@ -701,6 +701,7 @@ function viewPerform(songIds, startIdx, set) {
   const follower = new VoiceFollower({
     onMatch: j => onMatch(j),
     onHeard: text => { heardEl.textContent = text ? `🎤 ${text}` : ''; },
+    onCommand: name => voiceCommand(name),
     onState: (state, info) => {
       $('#voiceDot').className = `dot ${state}`;
       $('#voiceBtn').title = state === 'listening' ? `Listening (${info} recognition)` : 'Follow my voice (V)';
@@ -748,6 +749,27 @@ function viewPerform(songIds, startIdx, set) {
       const first = units[nextLineUnit(from - 1)];
       const wi = first ? words.findIndex(g => g && lineEls[g.line] === first.el) : -1;
       if (wi >= 0) follower.setCursor(wi);
+    }
+    updateControls();
+  }
+
+  // ---- spoken commands: "Pause music", "Start song", "Restart from the beginning"
+  function voiceCommand(name) {
+    if (name === 'pause') {
+      if (timed) { if (player.running) { player.stop(); showPos(); } }
+      else setPlaying(false);
+      toast('⏸ Paused');
+    } else if (name === 'start') {
+      if (timed) { if (!player.running) toggleTimed(); }
+      else { lastHeard = performance.now(); setPlaying(true); }
+      toast('▶ Starting');
+    } else if (name === 'restart') {
+      player.stop();
+      target = null; stage.scrollTop = 0; pos = null;
+      follower.setCursor(0);
+      if (timed) toggleTimed(0);
+      else { lastHeard = performance.now(); setPlaying(true); }
+      toast('⏮ From the beginning');
     }
     updateControls();
   }

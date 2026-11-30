@@ -31,13 +31,26 @@ function sim(a, b) {
   return r >= 0.6 ? r : 0;
 }
 
+// Spoken commands, checked before lyrics. Loose on purpose: recognisers add or drop little words.
+const COMMANDS = [
+  ['restart', /\b(re ?start|start over)( from)?( the)? (beginning|top)\b|\bstart from the (beginning|top)\b/],
+  ['pause', /\b(pause|paws|pours)( the)? music\b/],
+  ['start', /\bstart( the)? song\b/],
+];
+export const findCommand = text => {
+  const t = ' ' + tokens(text).join(' ') + ' ';
+  return COMMANDS.find(([, re]) => re.test(t))?.[0] || null;
+};
+
 const HEARD_WINDOW = 8;   // how many recent words to align
 const LOOK_BACK = 6;      // words behind the cursor to consider
 const LOOK_AHEAD = 60;    // words ahead of the cursor to consider
 
 export class VoiceFollower {
-  constructor({ onMatch, onHeard, onState } = {}) {
+  constructor({ onMatch, onHeard, onState, onCommand } = {}) {
     this.onMatch = onMatch || (() => {});
+    this.onCommand = onCommand || (() => {});
+    this.lastCommand = { name: null, at: 0 };
     this.onHeard = onHeard || (() => {});
     this.onState = onState || (() => {});
     this.words = [];
@@ -115,11 +128,26 @@ export class VoiceFollower {
 
   // Feed text as if it had been heard (used for testing without a mic).
   feed(text) {
+    if (this._command(text)) return;
     this.finalWords.push(...tokens(text));
     this._process([]);
   }
 
+  // A command fires once per phrase: the interim and final results of the same words repeat it.
+  _command(text) {
+    const name = findCommand(text);
+    if (!name) return false;
+    const now = performance.now();
+    if (name !== this.lastCommand.name || now - this.lastCommand.at > 4000) this.onCommand(name);
+    this.lastCommand = { name, at: now };
+    this.finalWords = [];   // the command words aren't lyrics
+    return true;
+  }
+
   _onResult(e) {
+    let said = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) said += ' ' + e.results[i][0].transcript;
+    if (this._command(said)) return;
     const interim = [];
     for (let i = e.resultIndex; i < e.results.length; i++) {
       const r = e.results[i];
