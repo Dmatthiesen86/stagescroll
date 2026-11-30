@@ -694,7 +694,7 @@ function viewPerform(songIds, startIdx, set) {
   const stage = $('#stage'), sheet = $('#sheet'), heardEl = $('#heard');
   let idx = clamp(startIdx, 0, ids.length - 1);
   let song, parsed, lineEls = [], words = [], activeLine = -1;
-  let playing = false, voiceOn = false, voiceRate = 1;
+  let playing = false, voiceOn = false, voiceRate = 1, lastHeard = 0;
   let timed = false, units = [];
   let pos = null, target = null, syncAfterTarget = false, raf = 0, last = 0, manualTimer = 0;
 
@@ -725,15 +725,65 @@ function viewPerform(songIds, startIdx, set) {
       if (Math.abs(desired - stage.scrollTop) > row.offsetHeight * 0.5) { target = desired; syncAfterTarget = false; }
     },
     onEnd: () => { updateControls(); showPos(); },
+    onHold: held => {
+      $('#pPos').classList.toggle('waiting', held);
+      const beat = player.beat(), bars = Math.ceil(units[units.length - 1].end / beatsPerBar());
+      $('#pPos').textContent = held ? '⏸ Waiting for you to sing'
+        : beat !== null ? `Bar ${Math.floor(beat / beatsPerBar()) + 1} / ${bars}` : '';
+    },
   });
   window.__stagescroll.player = player; // testing hook
+  window.__stagescroll.voiceWithoutMic = () => { voiceOn = true; updateGate(); }; // testing hook: pair with hear()
   const bpm = () => song.bpm || +parsed.meta.tempo || 100;
   const beatsPerBar = () => +(String(parsed.meta.time || '').match(/^(\d+)\s*\//) || [])[1] || 4;
   const showPos = () => { $('#pPos').textContent = ids.length > 1 ? `${idx + 1} / ${ids.length}` : ''; };
   function toggleTimed(fromUnit) {
     if (player.running && fromUnit === undefined) { player.stop(); showPos(); }
-    else player.start(fromUnit ?? player.resumeIndex(), bpm());
+    else {
+      const from = fromUnit ?? player.resumeIndex();
+      player.start(from, bpm());
+      voiceUnit = from - 1;
+      updateGate();
+      // Listen for the first line sung from here.
+      const first = units[nextLineUnit(from - 1)];
+      const wi = first ? words.findIndex(g => g && lineEls[g.line] === first.el) : -1;
+      if (wi >= 0) follower.setCursor(wi);
+    }
     updateControls();
+  }
+
+  // ---- voice follow in a timed song
+  // The clock plays the instrumental bars by itself, but a sung line only goes ahead once the
+  // singer is heard in it: the clock may run a moment into the next line (recognition lags behind
+  // the voice) and then waits there. Stop singing and the sheet stops with you.
+  let voiceUnit = -1;   // unit index of the line the singer was last heard in
+  const lineUnit = j => {
+    const el = lineEls[words[j]?.line];
+    return el ? units.findIndex(u => u.kind === 'line' && u.el === el) : -1;
+  };
+  const nextLineUnit = after => units.findIndex((u, i) => i > after && u.kind === 'line');
+  function updateGate() {
+    if (!(timed && voiceOn)) { player.gate = null; return; }
+    const next = nextLineUnit(voiceUnit);
+    const slack = Math.max(2, 1.5 * bpm() / 60);   // ~1.5 s, at least 2 beats
+    player.gate = next < 0 ? null : units[next].start + slack;
+  }
+  function voiceInTimed(j) {
+    const ui = lineUnit(j);
+    if (ui < 0) return;
+    const u = units[ui];
+    const g = u.words?.find(w => w.els.includes(words[j].els[0]));
+    // Where in the line the singer is, in beats (the inverse of the player's fill-ahead).
+    const sung = u.start + (g ? g.from / 1.25 : 0) * (u.end - u.start);
+    const beat = player.beat();
+    const lines = (a, b) => units.slice(Math.min(a, b), Math.max(a, b)).filter(x => x.kind === 'line').length;
+    if (beat !== null) {
+      const cur = player.cur;
+      if (ui > cur || (ui === cur && sung - beat > 1)) player.seek(sung);   // singer is ahead
+      else if (ui < cur && lines(ui, cur) >= 2) player.seek(sung);          // went back (repeat)
+    }
+    voiceUnit = ui;
+    updateGate();
   }
 
   // Units in beat order. Songs with {x_at} markers use them; a plain chart plays bar after bar.
@@ -835,7 +885,9 @@ function viewPerform(songIds, startIdx, set) {
     }
     return 24;
   }
-  const effectiveSpeed = () => baseSpeed() * S.fontScale * (voiceOn && playing ? voiceRate : 1);
+  // With voice follow on, scrolling waits while the singer is quiet (3 s with no lyric heard).
+  const effectiveSpeed = () => baseSpeed() * S.fontScale *
+    (voiceOn && playing ? (performance.now() - lastHeard > 3000 ? 0 : voiceRate) : 1);
 
   function updateControls() {
     $('#playBtn').textContent = timed ? (player.running ? '⏸ Stop' : '▶ Count in') : playing ? '⏸ Pause' : '▶ Scroll';
@@ -859,6 +911,7 @@ function viewPerform(songIds, startIdx, set) {
 
   function setVoice(v) {
     voiceOn = v;
+    updateGate();
     if (v) { syncCursor(); follower.start(S.lang); }
     else {
       follower.stop();
@@ -881,6 +934,9 @@ function viewPerform(songIds, startIdx, set) {
   function onMatch(j) {
     const g = words[j];
     if (!g) return;
+    lastHeard = performance.now();
+    // A timed song that's playing scrolls and highlights from its clock; the voice steers the clock.
+    if (timed && player.running) { voiceInTimed(j); return; }
     const li = g.line;
     if (li !== activeLine) {
       lineEls.forEach((el, k) => { el.classList.toggle('done', k < li); el.classList.toggle('active', k === li); });

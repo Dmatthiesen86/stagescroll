@@ -27,6 +27,13 @@ export class Clock {
 
   stop() { this.running = false; }
 
+  // Jump to `beat` now (or hold there: calling it every frame keeps the clock still).
+  moveTo(beat, now = performance.now()) {
+    this.startBeat = beat;
+    this.t0 = now;
+    this.nextClick = Math.ceil(beat);
+  }
+
   beat(now = performance.now()) { return this.startBeat + (now - this.t0) / (60000 / this.bpm); }
 
   // Count-in number (1..bpb) while counting in, else 0.
@@ -92,13 +99,23 @@ export class Clock {
 // A unit is { el, kind: 'cell' | 'line', start, end } in beats. Lines may carry `words`
 // (arrays of word elements) for karaoke-style fill.
 export class TimelinePlayer {
-  constructor({ onUnit = () => {}, onCount = () => {}, onEnd = () => {} } = {}) {
-    Object.assign(this, { onUnit, onCount, onEnd });
+  constructor({ onUnit = () => {}, onCount = () => {}, onEnd = () => {}, onHold = () => {} } = {}) {
+    Object.assign(this, { onUnit, onCount, onEnd, onHold });
     this.clock = new Clock();
     this.units = [];
     this.cur = -1;
     this.count = 0;
+    this.gate = null;   // beat the clock may not pass (voice follow waits here for the singer)
+    this.held = false;
   }
+
+  // Move playback to `beat` (voice follow: the singer is somewhere else than the clock).
+  seek(beat) {
+    if (!this.clock.running || this.count) return;
+    this.clock.moveTo(beat);
+  }
+
+  beat() { return this.clock.running && !this.count ? this.clock.beat() : null; }
 
   get running() { return this.clock.running; }
 
@@ -132,6 +149,7 @@ export class TimelinePlayer {
   stop() {
     if (!this.clock.running) return;
     this.clock.stop();
+    if (this.held) { this.held = false; this.onHold(false); }
     if (this.count) { this.count = 0; this.onCount(0); }
     this.units.forEach(u => u.el.style.removeProperty('--p'));
   }
@@ -144,7 +162,10 @@ export class TimelinePlayer {
     const n = this.clock.countIn(now);
     if (n !== this.count) { this.count = n; this.onCount(n); }
     if (n) return;
-    const beat = this.clock.beat(now);
+    let beat = this.clock.beat(now);
+    const hold = this.gate !== null && beat > this.gate;
+    if (hold) { this.clock.moveTo(this.gate, now); beat = this.gate; }
+    if (hold !== this.held) { this.held = hold; this.onHold(hold); }
     const last = this.units[this.units.length - 1];
     if (beat >= last.end) { this.stop(); this.cur = this.units.length; this._paint(); this.onEnd(); return; }
     let i = Math.max(0, this.cur);
