@@ -36,6 +36,7 @@ const COMMANDS = [
   ['restart', /\b(re ?start|start over)( from)?( the)? (beginning|top)\b|\bstart from the (beginning|top)\b/],
   ['pause', /\b(pause|paws|pours)( the)? music\b/],
   ['start', /\bstart( the)? song\b/],
+  ['next', /\bnext song\b/],
 ];
 export const findCommand = text => {
   const t = ' ' + tokens(text).join(' ') + ' ';

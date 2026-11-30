@@ -753,8 +753,14 @@ function viewPerform(songIds, startIdx, set) {
     updateControls();
   }
 
-  // ---- spoken commands: "Pause music", "Start song", "Restart from the beginning"
+  // ---- spoken commands: "Pause music", "Start song", "Restart from the beginning", "Next song"
   function voiceCommand(name) {
+    if (name === 'next') {
+      if (idx < ids.length - 1) { loadSong(idx + 1); toast(`⏭ ${song.title}`); }
+      else toast(set ? 'That was the last song in the set' : 'Next song works in a setlist');
+      updateControls();
+      return;
+    }
     if (name === 'pause') {
       if (timed) { if (player.running) { player.stop(); showPos(); } }
       else setPlaying(false);
