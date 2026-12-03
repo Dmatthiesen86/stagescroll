@@ -80,7 +80,8 @@ h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: v
 .sheet .ch:not(:empty) { padding-right: .4em; }
 .sheet .ly { white-space: pre; }
 .sheet.hide-chords .ch { display: none; }
-.sheet .sec { margin-top: 1em; font-size: .55em; text-transform: uppercase; letter-spacing: .14em; color: var(--muted); font-weight: 700; }
+.perform .sheet { padding-top: 30vh; }   /* first line starts at eye level, not jammed under the bar */
+.sheet .sec { margin-top: 2.4em; font-size: .55em; text-transform: uppercase; letter-spacing: .14em; color: var(--muted); font-weight: 700; }
 .sheet .sec-chorus { color: var(--accent); }
 .sheet .cmt { font-size: .7em; color: var(--muted); font-style: italic; margin: .35em 0; }
 .sheet .gap { height: .5em; }
