@@ -81,7 +81,7 @@ h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: v
 .sheet .ly { white-space: pre; }
 .sheet.hide-chords .ch { display: none; }
 .perform .sheet { padding-top: 20vh; }   /* first line starts at eye level, not jammed under the bar */
-.sheet .sec { margin-top: 2.4em; font-size: .55em; text-transform: uppercase; letter-spacing: .14em; color: var(--muted); font-weight: 700; }
+.sheet .sec { margin-top: 3.4em; font-size: .55em; text-transform: uppercase; letter-spacing: .14em; color: var(--muted); font-weight: 700; }
 .sheet .sec-chorus { color: var(--accent); }
 .sheet .cmt { font-size: .7em; color: var(--muted); font-style: italic; margin: .35em 0; }
 .sheet .gap { height: .5em; }
